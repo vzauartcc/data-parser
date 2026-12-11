@@ -225,8 +225,6 @@ func TestPirepModelRoundTrip(t *testing.T) {
 	}
 }
 
-func intPtr(i int) *int { return &i }
-
 func TestPirepWindSpeed(t *testing.T) {
 	pirepColl := &database.MockCollection{}
 
@@ -249,8 +247,8 @@ func TestPirepWindSpeed(t *testing.T) {
 			FlightLevel:     340,
 			Longitude:       -87.9,
 			Latitude:        41.9,
-			WindSpeed:       intPtr(windSpeed),
-			WindDirection:   intPtr(windDir),
+			WindSpeed:       new(windSpeed),
+			WindDirection:   new(windDir),
 			PirepType:       pirepTypePIREP,
 		},
 		{

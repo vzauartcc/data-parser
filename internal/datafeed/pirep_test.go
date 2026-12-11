@@ -9,10 +9,6 @@ import (
 	"time"
 )
 
-func ptr[T any](v T) *T {
-	return &v
-}
-
 func TestFetchPirepFeed(t *testing.T) {
 	mockPireps := []Pirep{
 		{
@@ -24,7 +20,7 @@ func TestFetchPirepFeed(t *testing.T) {
 			Clouds: &[]Cloud{
 				{Cover: "OVC", Base: 2000, Tops: 4500},
 			},
-			Visibility:     ptr(10),
+			Visibility:     new(10),
 			RawObservation: "KRFD UA /OV KRFD/TM 1200/FL030/TP C172/SK OVC020-TOP045/WX FV10SM",
 		},
 	}
