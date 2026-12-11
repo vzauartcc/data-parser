@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -44,7 +44,7 @@ func FetchMetarFeed(
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(cty.Err(), context.DeadlineExceeded) {
-			log.Printf("Metar fetch timed out")
+			slog.WarnContext(ctx, "Metar fetch timed out")
 
 			if retryInterval != 0 {
 				time.Sleep(retryInterval)

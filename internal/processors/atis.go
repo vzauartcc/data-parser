@@ -2,16 +2,23 @@ package processors
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/vzauartcc/data-parser/config"
 	"github.com/vzauartcc/data-parser/internal/cache"
 	"github.com/vzauartcc/data-parser/internal/datafeed"
+	"github.com/vzauartcc/data-parser/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 func AtisFeed(ctx context.Context, atiss []datafeed.VatsimATIS, redisClient cache.RedisClient) error {
+	ctx, span := telemetry.Tracer().Start(ctx, "data-parser.atis_feed")
+	defer span.End()
+
+	span.SetAttributes(attribute.Int("atis.count", len(atiss)))
+
 	const mainKey = "atis"
 
 	const tempKey = "atis:temp"
@@ -43,14 +50,16 @@ func AtisFeed(ctx context.Context, atiss []datafeed.VatsimATIS, redisClient cach
 
 		expiredAirports, err = redisClient.SDiff(ctx, mainKey, tempKey).Result()
 		if err != nil {
-			log.Printf("Error computing expired ATIS airports: %v\n", err)
+			telemetry.RecordError(ctx, err, "compute expired atis airports failed")
+			slog.ErrorContext(ctx, "Error computing expired ATIS airports", "error", err)
 
 			expiredAirports = nil
 		}
 
 		err = redisClient.Rename(ctx, tempKey, mainKey).Err()
 		if err != nil {
-			log.Printf("Error renaming atis key: %v\n", err)
+			telemetry.RecordError(ctx, err, "rename atis key failed")
+			slog.ErrorContext(ctx, "Error renaming atis key", "error", err)
 		} else {
 			redisClient.Expire(ctx, mainKey, expiration)
 		}
@@ -59,21 +68,26 @@ func AtisFeed(ctx context.Context, atiss []datafeed.VatsimATIS, redisClient cach
 
 		expiredAirports, err = redisClient.SMembers(ctx, mainKey).Result()
 		if err != nil {
-			log.Printf("Error getting ATIS airports: %v\n", err)
+			telemetry.RecordError(ctx, err, "get atis airports failed")
+			slog.ErrorContext(ctx, "Error getting ATIS airports", "error", err)
 
 			expiredAirports = nil
 		}
 
 		err = redisClient.Del(ctx, mainKey).Err()
 		if err != nil {
-			log.Printf("Error deleting atis key: %v\n", err)
+			telemetry.RecordError(ctx, err, "delete atis key failed")
+			slog.ErrorContext(ctx, "Error deleting atis key", "error", err)
 		}
 	}
 
 	_, err := pipe.Exec(ctx)
 	if err != nil {
-		log.Printf("Error executing ATIS pipeline: %v\n", err)
+		telemetry.RecordError(ctx, err, "atis pipeline failed")
+		slog.ErrorContext(ctx, "Error executing ATIS pipeline", "error", err)
 	}
+
+	span.SetAttributes(attribute.Int("atis.expired", len(expiredAirports)))
 
 	if len(expiredAirports) > 0 {
 		deletePipe := redisClient.Pipeline()
@@ -85,7 +99,8 @@ func AtisFeed(ctx context.Context, atiss []datafeed.VatsimATIS, redisClient cach
 
 		_, err = deletePipe.Exec(ctx)
 		if err != nil {
-			log.Printf("Error cleaning up ATIS: %v\n", err)
+			telemetry.RecordError(ctx, err, "clean up atis failed")
+			slog.ErrorContext(ctx, "Error cleaning up ATIS", "error", err)
 		}
 	}
 
