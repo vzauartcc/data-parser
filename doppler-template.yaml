@@ -27,11 +27,21 @@ projects:
       dev:
         MONGO_URI: ''
         REDIS_URI: ''
+        OTEL_SDK_DISABLED: 'true'
 
       stg:
         MONGO_URI: '${api.stg.MONGO_URI}'
         REDIS_URI: '${api.stg.REDIS_URI}'
+        OTEL_SDK_DISABLED: 'true'
 
       prd:
         MONGO_URI: '${api.prd.MONGO_URI}'
         REDIS_URI: '${api.prd.REDIS_URI}'
+        OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf'
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ''
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: ''
+        OTEL_EXPORTER_OTLP_HEADERS: ''
+        OTEL_SERVICE_NAME: 'zau-data-parser'
+        OTEL_RESOURCE_ATTRIBUTES: 'deployment.environment=production'
+        OTEL_TRACES_SAMPLER: 'parentbased_always_on'
+        OTEL_SDK_DISABLED: 'false'
