@@ -24,8 +24,12 @@ func PilotFeed(
 	redisClient cache.RedisClient,
 ) error {
 	redisData, err := redisClient.Get(ctx, "pilots").Result()
-	if err != nil && !errors.Is(err, redis.Nil) {
-		return err
+	if err != nil {
+		if errors.Is(err, redis.Nil) {
+			redisData = ""
+		} else {
+			return err
+		}
 	}
 
 	var (
@@ -36,8 +40,8 @@ func PilotFeed(
 		upsertModels    = make([]mongo.WriteModel, 0)
 	)
 
-	redisPilots := make([]string, 0)
-	if len(redisData) > 0 {
+	redisPilots := []string{}
+	if redisData != "" {
 		redisPilots = strings.Split(redisData, "|")
 	}
 
@@ -53,10 +57,10 @@ func PilotFeed(
 			config.IsPointInAirspace(pilot.Latitude, pilot.Longitude) {
 			plannedCruise := formatCruiseAltitude(pilot.FlightPlan.RequestedAltitude)
 
-			toSave := bson.M{"$set": bson.M{
-				"cid":           pilot.CID,
+			toSave := bson.M{mongoSet: bson.M{
+				fieldCID:        pilot.CID,
 				"name":          pilot.Name,
-				"callsign":      pilot.Callsign,
+				fieldCallsign:   pilot.Callsign,
 				"aircraft":      pilot.FlightPlan.AircraftFAA,
 				"dep":           pilot.FlightPlan.Departure,
 				"dest":          pilot.FlightPlan.Arrival,
@@ -73,7 +77,7 @@ func PilotFeed(
 
 			upsertModels = append(
 				upsertModels,
-				mongo.NewUpdateOneModel().SetFilter(bson.M{"callsign": pilot.Callsign}).SetUpdate(toSave).SetUpsert(true),
+				mongo.NewUpdateOneModel().SetFilter(bson.M{fieldCallsign: pilot.Callsign}).SetUpdate(toSave).SetUpsert(true),
 			)
 
 			dataPilotsMap[pilot.Callsign] = struct{}{}
@@ -82,7 +86,7 @@ func PilotFeed(
 			key := "PILOT:" + pilot.Callsign
 
 			redisPipe.HSet(ctx, key,
-				"callsign", pilot.Callsign,
+				fieldCallsign, pilot.Callsign,
 				"lat", pilot.Latitude,
 				"lng", pilot.Longitude,
 				"speed", pilot.Groundspeed,
@@ -96,11 +100,9 @@ func PilotFeed(
 		}
 	}
 
-	if len(dataPilotsSlice) > 0 {
-		_, err = redisPipe.Exec(ctx)
-		if err != nil {
-			log.Printf("Error executing pilots pipeline: %v\n", err)
-		}
+	_, err = redisPipe.Exec(ctx)
+	if err != nil {
+		log.Printf("Error executing pilots pipeline: %v\n", err)
 	}
 
 	if len(upsertModels) > 0 {
@@ -118,11 +120,12 @@ func PilotFeed(
 		if pilot != "" && !ok {
 			toDelete = append(toDelete, pilot)
 			deletePipeline.Publish(ctx, "PILOT:DELETE", pilot)
+			deletePipeline.Del(ctx, "PILOT:"+pilot)
 		}
 	}
 
 	if len(toDelete) > 0 {
-		_, err = coll.DeleteMany(ctx, bson.M{"callsign": bson.M{"$in": toDelete}})
+		_, err = coll.DeleteMany(ctx, bson.M{fieldCallsign: bson.M{mongoIn: toDelete}})
 		if err != nil {
 			log.Printf("Error deleting offline pilots: %v\n", err)
 		}

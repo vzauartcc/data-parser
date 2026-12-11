@@ -6,11 +6,13 @@ linters:
     - cyclop
     - depguard
     - exhaustruct
+    - exhaustruct_v5
     - forcetypeassert
     - funlen
     - gochecknoglobals
     - gocognit # check once in a while
     - godox
+    - gomodguard # replaced by gomodguard_v2
     - ireturn
     - mnd
     - paralleltest # duplicate of tparallel
