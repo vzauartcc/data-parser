@@ -50,13 +50,11 @@ func TestControllerFeed(t *testing.T) {
 
 	controllers := []datafeed.VnasUser{
 		{
-			CID: 1234567,
-			VnasController: datafeed.VnasController{
-				ArtccID:  "ZAU",
-				IsActive: true,
-				VatsimData: datafeed.VnasVatsimData{
-					Callsign: testCallsignORDApp, // ORD_APP is active, ORD_GND should be cleaned up
-				},
+			CID:      1234567,
+			ArtccID:  "ZAU",
+			IsActive: true,
+			VatsimData: datafeed.VnasVatsimData{
+				Callsign: testCallsignORDApp, // ORD_APP is active, ORD_GND should be cleaned up
 			},
 		},
 	}
@@ -125,13 +123,11 @@ func TestControllerFeed_Neighbors(t *testing.T) {
 
 	controllers := []datafeed.VnasUser{
 		{
-			CID: 1234567,
-			VnasController: datafeed.VnasController{
-				ArtccID:  testArtccZOB,
-				IsActive: true,
-				VatsimData: datafeed.VnasVatsimData{
-					Callsign: testCallsignZOBApp,
-				},
+			CID:      1234567,
+			ArtccID:  testArtccZOB,
+			IsActive: true,
+			VatsimData: datafeed.VnasVatsimData{
+				Callsign: testCallsignZOBApp,
 			},
 		},
 	}
@@ -172,13 +168,11 @@ func TestControllerFeed_NeighborsCleared(t *testing.T) {
 	// First feed: has a ZOB controller.
 	controllers := []datafeed.VnasUser{
 		{
-			CID: 1234567,
-			VnasController: datafeed.VnasController{
-				ArtccID:  testArtccZOB,
-				IsActive: true,
-				VatsimData: datafeed.VnasVatsimData{
-					Callsign: testCallsignZOBApp,
-				},
+			CID:      1234567,
+			ArtccID:  testArtccZOB,
+			IsActive: true,
+			VatsimData: datafeed.VnasVatsimData{
+				Callsign: testCallsignZOBApp,
 			},
 		},
 	}
@@ -196,13 +190,11 @@ func TestControllerFeed_NeighborsCleared(t *testing.T) {
 	// Second feed: only ZAU controller (no neighbor).
 	controllers2 := []datafeed.VnasUser{
 		{
-			CID: 1234568,
-			VnasController: datafeed.VnasController{
-				ArtccID:  "ZAU",
-				IsActive: true,
-				VatsimData: datafeed.VnasVatsimData{
-					Callsign: testCallsignORDGnd,
-				},
+			CID:      1234568,
+			ArtccID:  "ZAU",
+			IsActive: true,
+			VatsimData: datafeed.VnasVatsimData{
+				Callsign: testCallsignORDGnd,
 			},
 		},
 	}

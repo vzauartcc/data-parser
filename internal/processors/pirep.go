@@ -3,7 +3,7 @@ package processors
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -12,21 +12,29 @@ import (
 	"github.com/vzauartcc/data-parser/config"
 	"github.com/vzauartcc/data-parser/internal/database"
 	"github.com/vzauartcc/data-parser/internal/datafeed"
+	"github.com/vzauartcc/data-parser/internal/telemetry"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 var multiSpace = regexp.MustCompile(`\s+`)
 
 func PirepFeed(ctx context.Context, pireps []datafeed.Pirep, mongoDB database.MongoDatabase) error {
+	ctx, span := telemetry.Tracer().Start(ctx, "data-parser.pirep_feed")
+	defer span.End()
+
+	span.SetAttributes(attribute.Int("pirep.count", len(pireps)))
+
 	expired := time.Now().Add(-2 * time.Hour)
 
 	_, err := mongoDB.Collection("pireps").DeleteMany(ctx, bson.M{
 		"reportTime": bson.M{"$lte": expired},
 	})
 	if err != nil {
-		log.Printf("Error cleaning up pirep collection: %v\n", err)
+		telemetry.RecordError(ctx, err, "clean up pireps failed")
+		slog.ErrorContext(ctx, "Error cleaning up pirep collection", "error", err)
 	}
 
 	upsertModels := make([]mongo.WriteModel, 0)

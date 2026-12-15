@@ -3,7 +3,7 @@ package processors
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -12,9 +12,11 @@ import (
 	"github.com/vzauartcc/data-parser/internal/database"
 	"github.com/vzauartcc/data-parser/internal/datafeed"
 	"github.com/vzauartcc/data-parser/internal/models"
+	"github.com/vzauartcc/data-parser/internal/telemetry"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 var neighbors = []string{
@@ -42,6 +44,11 @@ func ControllerFeed(
 	mongoDB database.MongoDatabase,
 	redisClient cache.RedisClient,
 ) error {
+	ctx, span := telemetry.Tracer().Start(ctx, "data-parser.controller_feed")
+	defer span.End()
+
+	span.SetAttributes(attribute.Int("controller.count", len(controllers)))
+
 	var (
 		redisPipe         = redisClient.Pipeline()
 		coll              = mongoDB.Collection("atcOnline")
@@ -116,9 +123,12 @@ func ControllerFeed(
 	if len(sessionModels) > 0 {
 		_, err := mongoDB.Collection("controllerHours").BulkWrite(ctx, sessionModels, options.BulkWrite().SetOrdered(false))
 		if err != nil {
-			log.Printf("Error saving sessions: %v\n", err)
+			telemetry.RecordError(ctx, err, "save sessions failed")
+			slog.ErrorContext(ctx, "Error saving sessions", "error", err)
 		}
 	}
+
+	span.SetAttributes(attribute.Int("controller.sessions", len(sessionModels)))
 
 	var expiredControllers []string
 
@@ -130,7 +140,8 @@ func ControllerFeed(
 
 		err := redisClient.Rename(ctx, tempKey, mainKey).Err()
 		if err != nil {
-			log.Printf("Error renaming controllers key: %v\n", err)
+			telemetry.RecordError(ctx, err, "rename controllers key failed")
+			slog.ErrorContext(ctx, "Error renaming controllers key", "error", err)
 		}
 
 		redisClient.Expire(ctx, mainKey, expiration)
@@ -139,13 +150,15 @@ func ControllerFeed(
 
 		_, err := redisClient.Del(ctx, mainKey).Result()
 		if err != nil {
-			log.Printf("Error deleting controllers key: %v\n", err)
+			telemetry.RecordError(ctx, err, "delete controllers key failed")
+			slog.ErrorContext(ctx, "Error deleting controllers key", "error", err)
 		}
 	}
 
 	_, err := redisPipe.Exec(ctx)
 	if err != nil {
-		log.Printf("Error executing controller pipe: %v\n", err)
+		telemetry.RecordError(ctx, err, "controller pipeline failed")
+		slog.ErrorContext(ctx, "Error executing controller pipe", "error", err)
 	}
 
 	if len(expiredControllers) > 0 {
@@ -160,14 +173,16 @@ func ControllerFeed(
 
 		_, err := coll.DeleteMany(ctx, bson.M{fieldCallsign: bson.M{mongoIn: expiredControllers}})
 		if err != nil {
-			log.Printf("Error deleting offline controllers: %v\n", err)
+			telemetry.RecordError(ctx, err, "delete offline controllers failed")
+			slog.ErrorContext(ctx, "Error deleting offline controllers", "error", err)
 		}
 	}
 
 	if len(upsertModels) > 0 {
 		_, err := coll.BulkWrite(ctx, upsertModels, options.BulkWrite().SetOrdered(false))
 		if err != nil {
-			log.Printf("Error saving controllers to MongoDB: %v\n", err)
+			telemetry.RecordError(ctx, err, "save controllers failed")
+			slog.ErrorContext(ctx, "Error saving controllers to MongoDB", "error", err)
 		}
 	}
 
@@ -179,12 +194,14 @@ func ControllerFeed(
 	if len(neighs) == 0 {
 		_, err = redisClient.Del(ctx, "neighbors").Result()
 		if err != nil {
-			log.Printf("Error clearing neighbors: %v\n", err)
+			telemetry.RecordError(ctx, err, "clear neighbors failed")
+			slog.ErrorContext(ctx, "Error clearing neighbors", "error", err)
 		}
 	} else {
 		_, err = redisClient.Set(ctx, "neighbors", strings.Join(neighs, "|"), 0*time.Second).Result()
 		if err != nil {
-			log.Printf("Error publishing neighbors changes: %v\n", err)
+			telemetry.RecordError(ctx, err, "publish neighbors failed")
+			slog.ErrorContext(ctx, "Error publishing neighbors changes", "error", err)
 		}
 	}
 
@@ -204,12 +221,16 @@ func logSession(ctx context.Context, controller datafeed.VnasUser, mongoDB datab
 		}, options.FindOne().SetSort(bson.M{fieldTimeStart: -1})).
 		Decode(&session)
 	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
-		log.Printf("Failed to decode session for %d: %v\n", controller.CID, err)
+		telemetry.RecordError(ctx, err, "decode session failed")
+		slog.ErrorContext(ctx, "Failed to decode session", "cid", controller.CID, "error", err)
 	}
 
 	if session == nil || session.WentInactive {
 		if controller.IsActive || controller.IsObserver {
-			log.Printf("Creating new session for %d on %s\n", controller.CID, controller.VatsimData.Callsign)
+			slog.InfoContext(ctx, "Creating new session",
+				"cid", controller.CID,
+				"callsign", controller.VatsimData.Callsign,
+			)
 
 			startTime := controller.LoginTime
 			if session != nil && session.WentInactive {
@@ -231,7 +252,7 @@ func logSession(ctx context.Context, controller datafeed.VnasUser, mongoDB datab
 		session.TimeEnd = time.Now()
 
 		if !controller.IsActive && !controller.IsObserver {
-			log.Printf("%d's session went inactive, updating record\n", controller.CID)
+			slog.InfoContext(ctx, "Session went inactive, updating record", "cid", controller.CID)
 
 			session.WentInactive = true
 		}
