@@ -1,6 +1,6 @@
 module github.com/vzauartcc/data-parser
 
-go 1.27.0
+go 1.27.4
 
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
