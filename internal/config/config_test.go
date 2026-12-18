@@ -55,6 +55,53 @@ func TestParseConfig_TelemetryEnv(t *testing.T) {
 	}
 }
 
+func TestParseConfig_StampsNodeName(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017/zau")
+	t.Setenv("REDIS_URI", "redis://localhost:6379")
+	t.Setenv("K8S_NODE_NAME", " node-a ")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.namespace=zau")
+
+	cfg, err := ParseConfig()
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+
+	if got := cfg.OTELResourceAttributes["k8s.node.name"]; got != "node-a" {
+		t.Errorf("k8s.node.name = %q, want %q", got, "node-a")
+	}
+}
+
+func TestParseConfig_StampsNodeNameOnEmptyAttributes(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017/zau")
+	t.Setenv("REDIS_URI", "redis://localhost:6379")
+	t.Setenv("K8S_NODE_NAME", "node-a")
+
+	cfg, err := ParseConfig()
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+
+	if got := cfg.OTELResourceAttributes["k8s.node.name"]; got != "node-a" {
+		t.Errorf("k8s.node.name = %q, want %q", got, "node-a")
+	}
+}
+
+func TestParseConfig_KeepsExplicitNodeName(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017/zau")
+	t.Setenv("REDIS_URI", "redis://localhost:6379")
+	t.Setenv("K8S_NODE_NAME", "node-a")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "k8s.node.name=pinned")
+
+	cfg, err := ParseConfig()
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+
+	if got := cfg.OTELResourceAttributes["k8s.node.name"]; got != "pinned" {
+		t.Errorf("k8s.node.name = %q, want %q", got, "pinned")
+	}
+}
+
 func TestParseConfig_MissingRequired(t *testing.T) {
 	// t.Setenv records the previous value for cleanup; unsetting afterwards
 	// makes the required variables genuinely absent for ParseConfig.
